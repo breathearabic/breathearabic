@@ -702,7 +702,7 @@ function celebrateKnown(card, s, now){
   var when = ivlLabel(s, now).replace(/^(\d+(?:\.\d+)?)(mo|d|y|h|m)$/, function(_, n, u){
     var name = {mo:"month", d:"day", y:"year", h:"hour", m:"minute"}[u]; return n + " " + name + (n === "1" ? "" : "s");
   });
-  el.innerHTML = '<span class="kp-tick" aria-hidden="true">✓</span><span><b lang="ar">' + esc(card.ar) + '</b> is now known</span><small>Next review in ' + when + '</small>';
+  el.innerHTML = '<span class="kp-tick" aria-hidden="true">✓</span><span class="kp-text"><span><b lang="ar">' + esc(card.ar) + '</b> is now known</span><small>Next review in ' + when + '</small></span>';
   document.body.appendChild(el);
   if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
   setTimeout(function(){ el.remove(); }, 2600);
@@ -1607,22 +1607,22 @@ function renderHome(){
   // Library and Admin live in the tab bar.
   if (window.BA_TABS) BA_TABS.show({reader:readerAllowed(), admin:!!profile && (profile.role === "admin" || profile.role === "editor")});
 
-  // Progress by level.
+  // Progress by level, for the deck chosen above (the totals and the known words both count only that deck).
   var learnedAll = 0, html = "";
   for (var lv = 1; lv <= 6; lv++) {
     var total = levelTotal(lv) + mineCount(lv);
     if (!total) continue;
-    var learned = CARDS.filter(function(c){ return c.lv === lv && isKnown(state(c.id)); }).length;
+    var learned = CARDS.filter(function(c){ return c.lv === lv && inDeck(c) && isKnown(state(c.id)); }).length;
     learnedAll += learned;
     var locked = isLocked(lv);
     html += '<div class="lvl lv' + lv + (locked ? " locked" : "") + '"><b>' + LV[lv] + '</b><span class="track"><i style="width:' + Math.round(learned / total * 100) + '%"></i></span>' +
       '<span class="n">' + (locked ? (learned ? learned + " · " : "") + "Members" : learned + " / " + total) + '</span></div>';
   }
   $("#levelBars").innerHTML = html;
-  var hard = CARDS.filter(function(c){ return isHard(state(c.id)); }).length;
+  var hard = CARDS.filter(function(c){ return inDeck(c) && isHard(state(c.id)); }).length;
   $("#hardWords").innerHTML = hard ? '<div class="hard-note"><span><b>' + hard + ' hard word' + (hard === 1 ? "" : "s") + '</b>: forgotten ' + HARD_LAPSES + '+ times. Give ' + (hard === 1 ? "it" : "them") + ' extra practice.</span>' +
     '<span><button class="btn" data-act="practise-hard" data-to="quiz" type="button">Quiz</button> <button class="btn" data-act="practise-hard" data-to="cards" type="button">Review</button></span></div>' : "";
-  $("#learnedTotal").textContent = learnedAll + " word" + (learnedAll === 1 ? "" : "s") + " known";
+  $("#learnedTotal").textContent = learnedAll + " " + (prefs.deck === "islamic" ? "term" : "word") + (learnedAll === 1 ? "" : "s") + " known in " + DECKS[prefs.deck].name;
 }
 
 /* ---------- screens: home (dashboard) and study (flashcards, quiz, word list) ---------- */
@@ -1675,7 +1675,12 @@ function showView(v, mode){
   updateNav();
   if (v === "study") { $("#deckName").textContent = DECKS[prefs.deck].name; setMode(mode || prefs.mode); }
   else renderHome();
-  if (changed) window.scrollTo(0, 0);
+  // The study screen opens scrolled to its Review / Quiz / Word list tabs, so the tabs, counts, card and answer
+  // buttons are all in view without scrolling past the header. Home opens at the top.
+  if (changed) {
+    var tabsEl = v === "study" && $("#study .tabs");
+    window.scrollTo(0, tabsEl ? Math.max(0, tabsEl.getBoundingClientRect().top + window.pageYOffset - 8) : 0);
+  }
 }
 // The top bar only has Home (on the study screens); everything else is reached from the home screen's tiles.
 function updateNav(){
