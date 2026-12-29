@@ -45,6 +45,25 @@ function sendSource(){
     if (!r.error) { seen.sent = true; lsSet("arvocab-source", seen); }
   });
 }
+/* Counts for the admin page (038_visit_counts.sql): one per visit to the landing page and one per sign-in request,
+   with only where the visit came from. The database keeps daily totals: nothing about the visitor is sent or stored. */
+var visitCounted = false;
+function countSite(what, src){
+  if (!sb || /^(localhost|127\.|\[::1\])/.test(location.hostname) || navigator.webdriver) return;
+  sb.rpc("count_site", {what:what, src:src}).then(function(){}, function(){});   // a missed count never matters to the visitor
+}
+function countVisit(){
+  if (visitCounted) return;
+  visitCounted = true;
+  // Not a new visit: a reload, the Back button, a page of this site, or coming back from a sign-in link.
+  var nav = window.performance && performance.getEntriesByType && performance.getEntriesByType("navigation")[0], tag = tagSource(), host = "";
+  if (nav && nav.type !== "navigate") return;
+  if (/access_token|error/.test(location.hash) || /[?&](code|error|unsubscribe)=/.test(location.search)) return;
+  try { host = new URL(document.referrer).hostname; } catch (e) {}
+  if (!tag && host === location.hostname) return;
+  countSite("visit", tag || referrerSource() || "direct");
+}
+function countSignin(){ var seen = lsGet("arvocab-source"); countSite("signin", seen && seen.src || "direct"); }
 function lsDel(k){ try { localStorage.removeItem(k); } catch (e) {} }
 
 /* ---------- study days (a new day starts at 4am, like Anki) ---------- */
@@ -1350,6 +1369,8 @@ function showLoadError(){
 /* ---------- sign in ---------- */
 var signin = {email:"", sent:false, busy:false, msg:"", bad:false};
 function showSignedOut(){
+  if (user) visitCounted = true;   // signing out isn't a visit
+  countVisit();
   $("#goalChooser").hidden = true;
   user = null; profile = null; member = null; CARDS = []; byId = new Map(); prog.p = {}; importState = null; remind = null; renderRemind();
   $("#appMain").hidden = true; $("#landing").hidden = false; $("#topSub").hidden = true; $("#topnav").hidden = true;
@@ -1404,7 +1425,7 @@ $("#signinBody").addEventListener("submit", function(e){
     sb.auth.signInWithOtp({email:email, options:{emailRedirectTo:appUrl(lsGet("arvocab-source") ? "?from=" + encodeURIComponent(lsGet("arvocab-source").src) : ""), shouldCreateUser:true}}).then(function(r){
       signin.busy = false;
       if (r.error) { signin.msg = /rate|seconds/i.test(r.error.message) ? "Please wait a minute before asking for another email." : "Couldn't send the email: " + r.error.message; signin.bad = true; }
-      else { signin.sent = true; signin.msg = ""; }
+      else { signin.sent = true; signin.msg = ""; countSignin(); }
       renderSignin();
     });
   } else if (e.target.id === "codeForm") {
@@ -1420,6 +1441,7 @@ $("#signinBody").addEventListener("submit", function(e){
 $("#signinBody").addEventListener("click", function(e){
   if (e.target.id === "googleBtn") {
     signin.busy = true; renderSignin();
+    countSignin();
     sb.auth.signInWithOAuth({provider:"google", options:{redirectTo:appUrl()}}).then(function(r){
       if (r.error) { signin.busy = false; signin.msg = "Couldn't start Google sign-in: " + r.error.message; signin.bad = true; renderSignin(); }
     });

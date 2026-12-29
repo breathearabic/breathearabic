@@ -179,10 +179,11 @@ th{font-weight:600;color:var(--muted);font-size:.8rem;border-top:0}
       <div id="eng" hidden>
         <h3 class="sub">How far people get</h3>
         <div class="funnel" id="engFunnel"></div>
-        <h3 class="sub">Sign-ups by source</h3>
-        <p class="note-sm">From the tag on your bio links (?yt, ?insta, ?tiktok) or, without one, the site people came from.</p>
+        <h3 class="sub">Visits and sign-ups by source</h3>
+        <p class="note-sm">From the tag on your bio links (?yt, ?insta, ?tiktok) or, without one, the site people came from. "Direct" means neither. Visits are home page visits by people who aren't signed in, so one person can count more than once.</p>
+        <p class="note-sm" id="engVisitNote"></p>
         <div class="tablewrap"><table>
-          <thead><tr><th>Source</th><th>Last 30 days</th><th>All time</th></tr></thead>
+          <thead><tr><th>Source</th><th>Visits (30 days)</th><th>Asked to sign in (30 days)</th><th>Signed up (30 days)</th><th>Signed up (all time)</th></tr></thead>
           <tbody id="engSources"></tbody>
         </table></div>
         <h3 class="sub">People studying each day (last 30 days)</h3>
@@ -393,19 +394,32 @@ function loadEngagement(){
     .catch(function(e){ setMsg($("#engMsg"), "Couldn't load engagement: " + e.message + " (run 013_admin_engagement.sql in Supabase)", "bad"); });
 }
 // Sign-ups by source: the bio tag (?yt, ?insta, ?tiktok) or the site people came from. Needs 029_signup_source.sql.
+// Visits and sign-in requests are daily totals from site_counts (038_visit_counts.sql); without it they show as "–".
 function loadSources(){
-  check(sb.from("profiles").select("source,created_at,role")).then(function(r){
-    var month = Date.now() - 30 * 86400000, rows = {};
+  var from = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10), none = function(){ return null; };
+  var rowsOf = function(q){ return q.then(function(r){ return r.error ? null : r.data; }, none); };
+  Promise.all([
+    check(sb.from("profiles").select("source,created_at,role")),
+    rowsOf(sb.from("site_counts").select("source,kind,n").gte("day", from).order("n", {ascending:false})),
+    rowsOf(sb.from("site_counts").select("day").order("day").limit(1))
+  ]).then(function(res){
+    var r = res[0], counts = res[1], month = Date.now() - 30 * 86400000, rows = {}, sum = {visit:0, signin:0, month:0, all:0};
     (r.data || []).filter(function(p){ return p.role !== "admin"; }).forEach(function(p){
       var k = p.source || (Date.parse(p.created_at) < SOURCE_START ? "before tracking" : "unknown");
-      rows[k] = rows[k] || {all:0, month:0};
+      rows[k] = rows[k] || {all:0, month:0, visit:0, signin:0};
       rows[k].all++; if (Date.parse(p.created_at) >= month) rows[k].month++;
     });
-    var names = {youtube:"YouTube", instagram:"Instagram", tiktok:"TikTok", facebook:"Facebook", search:"Search engines"};
-    $("#engSources").innerHTML = Object.keys(rows).sort(function(a, b){ return rows[b].all - rows[a].all; }).map(function(k){
-      return '<tr><td>' + esc(names[k] || k) + '</td><td>' + rows[k].month + '</td><td>' + rows[k].all + '</td></tr>';
-    }).join("") || '<tr><td colspan="3">No sign-ups yet.</td></tr>';
-  }).catch(function(e){ $("#engSources").innerHTML = '<tr><td colspan="3">Couldn\'t load sources: ' + esc(e.message) + ' (run 029_signup_source.sql in Supabase)</td></tr>'; });
+    (counts || []).forEach(function(c){ var k = c.source === "direct" ? "unknown" : c.source; rows[k] = rows[k] || {all:0, month:0, visit:0, signin:0}; rows[k][c.kind] += c.n; });
+    Object.keys(rows).forEach(function(k){ Object.keys(sum).forEach(function(f){ sum[f] += rows[k][f]; }); });
+    var first = res[2] && res[2][0] && res[2][0].day, num = function(n){ return counts ? n : "–"; };
+    $("#engVisitNote").textContent = !counts ? "Visits aren't being counted yet: run 038_visit_counts.sql in Supabase."
+      : !first ? "Counting is on. No visits yet." : "Visits have been counted since " + new Date(first + "T12:00:00Z").toLocaleDateString([], {day:"numeric", month:"long", year:"numeric"}) + "; earlier ones weren't recorded.";
+    var line = function(name, x){ return '<tr><td>' + name + '</td><td>' + num(x.visit) + '</td><td>' + num(x.signin) + '</td><td>' + x.month + '</td><td>' + x.all + '</td></tr>'; };
+    var names = {youtube:"YouTube", instagram:"Instagram", tiktok:"TikTok", facebook:"Facebook", search:"Search engines", unknown:"Direct or unknown", "before tracking":"Before tracking"};
+    var keys = Object.keys(rows).sort(function(a, b){ return rows[b].visit - rows[a].visit || rows[b].all - rows[a].all; });
+    $("#engSources").innerHTML = keys.map(function(k){ return line(esc(names[k] || k), rows[k]); }).join("") + (keys.length > 1 ? line("<b>Total</b>", sum) : "") ||
+      '<tr><td colspan="5">No visits or sign-ups yet.</td></tr>';
+  }).catch(function(e){ $("#engSources").innerHTML = '<tr><td colspan="5">Couldn\'t load sources: ' + esc(e.message) + ' (run 029_signup_source.sql in Supabase)</td></tr>'; });
 }
 var SOURCE_START = Date.parse("2026-10-27T00:00:00Z");   // accounts before this were made before tracking
 function renderEngagement(data){
