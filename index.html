@@ -315,7 +315,11 @@ footer p{margin:0;max-width:62ch}
 .st.s3{background:var(--wrong-soft);color:var(--wrong)}
 .st.sy{background:color-mix(in srgb,var(--known) 12%,transparent);color:var(--known)}
 .st.hard{background:var(--wrong-soft);color:var(--wrong);margin-left:auto}
-.st.hard + .st{margin-left:6px}
+.st.hard + .st{margin-left:0}
+/* Labels in the card's top row never break in two; on phones the longer ones lose their second word. */
+.card-top > *{white-space:nowrap;flex:none}
+@media (max-width:520px){ .card-top{gap:6px;flex-wrap:wrap} .card-top .wide{display:none} .card-top .edit-card{margin-left:0;margin-right:0} .card-top .st{margin-left:0;padding:2px 7px;font-size:.74rem} .card-top .tytag{font-size:.76rem} .card-top .listen{margin-left:auto}
+  .card-top:has(.hard):has(.edit-card) .tytag{display:none} }   /* editors only: their Edit link needs the room */
 .dot.sy{border-color:var(--known)} .dot.sy::after{background:color-mix(in srgb,var(--known) 55%,transparent)}
 .hard-note{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:.92rem}
 .hard-note .btn{padding:7px 14px;font-size:.88rem}

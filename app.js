@@ -303,7 +303,7 @@ function refresh(){
 /* ---------- membership and locked levels ---------- */
 // Admins and editors can fix deck cards: an Edit link opens the card in the admin page's Flashcards editor.
 function canEditCards(c){ return !!profile && (profile.role === "admin" || profile.role === "editor") && !!c && !c.mine && !/^u-/.test(c.id); }
-function editCardLink(c, cls){ return canEditCards(c) ? '<a class="' + cls + '" href="admin.html#card=' + encodeURIComponent(c.id) + '">Edit card</a>' : ""; }
+function editCardLink(c, cls){ return canEditCards(c) ? '<a class="' + cls + '" href="admin.html#card=' + encodeURIComponent(c.id) + '">Edit<span class="wide"> card</span></a>' : ""; }
 function hasAccess(){
   var m = member;
   if (profile && (profile.role === "admin" || profile.role === "editor")) return true;   // editors can read the whole deck anyway
@@ -661,7 +661,7 @@ function exHtml(c, cls){
 var STAGE_CLASS = {"new":"", learning:"s1", relearning:"s3", young:"sy", known:"s2", mastered:"s2"};
 function stageTag(id){
   var s = state(id), st = stageOf(s);
-  return (isHard(s) ? '<span class="st hard">Hard word</span>' : "") + '<span class="st ' + STAGE_CLASS[st] + '">' + STAGE_LABEL[st] + '</span>';
+  return (isHard(s) ? '<span class="st hard">Hard<span class="wide"> word</span></span>' : "") + '<span class="st ' + STAGE_CLASS[st] + '">' + STAGE_LABEL[st] + '</span>';
 }
 function ivlLabel(next, now){
   if (next.st !== 2) { var m = Math.max(1, Math.round((next.due - now) / MINUTE)); return m < 60 ? m + "m" : Math.round(m / 60) + "h"; }

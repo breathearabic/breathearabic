@@ -617,7 +617,7 @@ function buildReview(sheet, cards, skips, drafts){
   var iType = col(header, ["type"], 1), iTerm = col(header, ["term", "word", "arabic"], 2), iSent = col(header, ["used in a sentence", "sentence", "example"], 3), iTr = col(header, ["translation", "english"], 4);
   var first = sheet.firstRow || 2;
   var byAr = new Map(), byId = new Map(cards.map(function(c){ return [c.id, c]; }));
-  cards.forEach(function(c){ byAr.set(normAr(c.arabic), c); });
+  cards.forEach(function(c){ var k = normAr(c.arabic); if (c.is_active !== false || !byAr.has(k)) byAr.set(k, c); });   // a live card wins over a retired one
   var skipSet = new Set(skips.map(function(s){ return s.arabic; }));
   var inSheet = new Set();
   var news = [], back = [];
@@ -631,9 +631,12 @@ function buildReview(sheet, cards, skips, drafts){
     var row = first + i, a = normAr(term), cardId = "r" + row + (j ? String.fromCharCode(97 + j) : "");
     if (!a) return;
     var hit = byAr.get(a);
-    if (hit) { if (hit.is_active === false) back.push({card:hit, row:row}); return; }
+    // A retired word on the skip list was a duplicate merged into another card: it stays retired.
+    if (hit) { if (hit.is_active === false && !skipSet.has(a)) back.push({card:hit, row:row}); return; }
     if (skipSet.has(a)) return;
-    var tr = String(r[iTr] || "").trim(), sent = String(r[iSent] || "").trim();
+    // A formula error in the sheet (#VALUE!, #N/A, #REF!…) counts as empty, so the AI fills it in instead.
+    var cell = function(v){ v = String(v || "").trim(); return /^#[A-Z\/0!?]+[!?A-Z]*$/.test(v) ? "" : v; };
+    var tr = cell(r[iTr]), sent = cell(r[iSent]);
     var split = tr.indexOf(" / ") > -1 ? [tr.slice(0, tr.indexOf(" / ")).trim(), tr.slice(tr.indexOf(" / ") + 3).trim()] : ["", tr];
     if (ps.length > 1) split[0] = enPart(split[0], j, ps.length);
     var d = drafts[a] || {};
@@ -970,7 +973,8 @@ document.addEventListener("click", function(e){
 var gap = null;   // {cards:[], got:{id:{en,exAr,exEn}}, busy}
 function gapNeeds(c){
   var ex = c.examples || [];
-  return !c.owner_id && c.is_active && (!String(c.english || "").trim() || !ex.length || !String(ex[0][0] || "").trim() || !String(ex[0][1] || "").trim());
+  var blank = function(v){ v = String(v || "").trim(); return !v || /^#[A-Z\/0!?]+[!?A-Z]*$/.test(v); };   // #VALUE! from the sheet counts as empty
+  return !c.owner_id && c.is_active && (blank(c.english) || !ex.length || blank(ex[0][0]) || blank(ex[0][1]));
 }
 $("#gapFind").addEventListener("click", function(){
   if (gap && gap.busy) return;
@@ -1001,7 +1005,8 @@ function gapFill(){
     var timeout = new Promise(function(_, no){ setTimeout(function(){ no(new Error("the AI took too long")); }, 150000); });
     Promise.race([sb.functions.invoke("fill-words", {body:{words:batch.map(function(c){
       var ex = (c.examples || [])[0] || [];
-      return {key:c.id, ar:c.arabic, en:c.english || "", ty:c.word_type, lv:String(c.level || ""), exAr:ex[0] || "", exEn:ex[1] || ""};
+      var v = function(x){ x = String(x || "").trim(); return /^#[A-Z\/0!?]+[!?A-Z]*$/.test(x) ? "" : x; };
+    return {key:c.id, ar:c.arabic, en:v(c.english), ty:c.word_type, lv:String(c.level || ""), exAr:v(ex[0]), exEn:v(ex[1])};
     })}}).then(functionError), timeout]).then(function(r){
       var d = r.data || {};
       if (r.error || d.error) { var er = new Error(d.error || r.why); er.busy = r.busy || d.busy; throw er; }
@@ -1022,7 +1027,8 @@ function gapRender(){
   if (!rows.length) { $("#gapList").innerHTML = ""; return; }
   $("#gapList").innerHTML = rows.map(function(c){
     var g = gap.got[c.id], ex = (c.examples || [])[0] || [];
-    var v = {en:c.english || g.en || "", exAr:ex[0] || g.exAr || "", exEn:ex[1] || g.exEn || ""};
+    var keep = function(x){ x = String(x || "").trim(); return /^#[A-Z\/0!?]+[!?A-Z]*$/.test(x) ? "" : x; };
+    var v = {en:keep(c.english) || g.en || "", exAr:keep(ex[0]) || g.exAr || "", exEn:keep(ex[1]) || g.exEn || ""};
     var tag = function(f){ return g[f] ? ' <span class="ai-tag">AI: check</span>' : ""; }, cls = function(f){ return g[f] ? "ai" : ""; };
     return '<div class="word" data-gap="' + esc(c.id) + '"><div class="word-head"><label class="choice"><input type="checkbox" data-gap-save checked> <span class="ar" lang="ar">' + esc(c.arabic) + '</span></label><small>' + LVL[c.level] + ' · ' + (c.deck === "islamic" ? "Islamic" : "General") + ' · card ' + esc(c.id) + '</small></div>' +
       '<div class="word-grid"><label>English meaning' + tag("en") + '<input type="text" data-g="en" value="' + esc(v.en) + '" class="' + cls("en") + '"></label></div>' +
